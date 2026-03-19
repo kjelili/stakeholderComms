@@ -1,0 +1,19 @@
+{
+  "name": "stakecomms-remotion-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts DemoVideo out/demo.mp4"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.267"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.267",
+    "typescript": "^5.8.2"
+  }
+}
