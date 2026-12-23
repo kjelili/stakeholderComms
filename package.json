@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "check": "npm run lint && npm run build",
-    "proxy": "node server/anthropic-proxy.mjs"
+    "proxy": "node server/anthropic-proxy.mjs",
+    "test:skill": "node --test skill/test/*.test.js",
+    "package:skill": "cd skill/stakeholder-comms && rm -f ../dist/stakeholder-comms-skill.zip && mkdir -p ../dist && zip -r -X ../dist/stakeholder-comms-skill.zip SKILL.md scripts references -x '*.DS_Store'"
   },
   "dependencies": {
     "react": "^18.3.1",

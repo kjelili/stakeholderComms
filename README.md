@@ -119,3 +119,13 @@ npx remotion render src/index.ts DemoVideo out/demo.mp4
 - The original GPT link may require authentication and cannot be fetched from an unauthenticated environment. The implementation here is based on the local project source and documents.
 - For production use, avoid client-side API keys and use a backend proxy.
 - Remotion render may fail on low disk space; free space and re-run `npm run render` in `remotion-demo/`.
+
+## Agent skill
+
+`skill/stakeholder-comms/` packages this app as a `SKILL.md` agent skill (Claude Code, Codex, Cursor and other
+SKILL.md-compatible agents) with a zero-dependency Node CLI that keeps data in one local JSON file and
+makes no network calls. The web app imports its rules from `skill/stakeholder-comms/scripts/lib/core.mjs`, so the app and the skill always give the same results.
+
+- Try it: `node skill/stakeholder-comms/scripts/stakecomms.mjs --help`
+- Test: `npm run test`
+- Package for a marketplace: `skill:npm run package:skill` → `skill/dist/stakeholder-comms-skill.zip` (SKILL.md at the zip root)

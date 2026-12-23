@@ -5,3 +5,7 @@ dist
 *.log
 .env.*
 !.env.example
+
+# Agent skill build output and local skill data
+skill/dist/
+.stakeholder-comms/
