@@ -1,15 +1,11 @@
 import { useState, useEffect, useReducer } from "react";
+// Constants, matrix rules, starter plans and CSV export are shared with the agent skill.
+import { CHANNELS, TIMELINE_TYPES, FREQUENCIES, FORMATS, INDUSTRIES, RISK_TYPES, fallbackPlan, quadrantIndex, removeStakeholder, stakeholdersCsv } from "./skill/stakeholder-comms/scripts/lib/core.mjs";
 
 // ============================================================================
 // CONSTANTS
 // ============================================================================
 const STORAGE_KEY = "scp-app-data-v2";
-const CHANNELS = ["Email", "Slack", "Meeting", "Report", "Dashboard", "Newsletter", "Town Hall", "1:1", "Presentation"];
-const TIMELINE_TYPES = [...CHANNELS, "Update", "Feedback Session", "Escalation", "Review"];
-const FREQUENCIES = ["Daily", "Weekly", "Bi-weekly", "Monthly", "Quarterly", "As needed"];
-const FORMATS = ["Written Report", "Verbal Briefing", "Dashboard", "Email Update", "Presentation", "Video Call"];
-const INDUSTRIES = ["Technology", "Healthcare", "Finance", "Construction", "Education", "Government", "Retail", "Manufacturing", "Consulting", "Other"];
-const RISK_TYPES = ["Resistance", "Disengagement", "Miscommunication", "Scope Creep", "Trust Deficit", "Information Overload", "Political Conflict"];
 
 // ============================================================================
 // DEMO DATA
@@ -96,7 +92,7 @@ function reducer(state, action) {
     }
     case "ADD_STAKEHOLDER": return mapP(p => ({ ...p, stakeholders: [...p.stakeholders, { id: Date.now().toString(), ...action.payload }] }));
     case "UPDATE_STAKEHOLDER": return mapP(p => ({ ...p, stakeholders: p.stakeholders.map(s => s.id === action.payload.id ? { ...s, ...action.payload } : s) }));
-    case "DELETE_STAKEHOLDER": return mapP(p => ({ ...p, stakeholders: p.stakeholders.filter(s => s.id !== action.payload), commsPlans: p.commsPlans.filter(c => c.stakeholderId !== action.payload) }));
+    case "DELETE_STAKEHOLDER": return mapP(p => removeStakeholder(p, action.payload));
     case "SET_COMMS": return mapP(p => ({ ...p, commsPlans: action.payload }));
     case "ADD_RISK": return mapP(p => ({ ...p, risks: [...p.risks, { id: Date.now().toString(), ...action.payload }] }));
     case "DELETE_RISK": return mapP(p => ({ ...p, risks: p.risks.filter(r => r.id !== action.payload) }));
@@ -380,9 +376,8 @@ const Stakeholders = ({ stakeholders, dispatch }) => {
 // MATRIX
 // ============================================================================
 const MatrixView = ({ stakeholders }) => {
-  const toN=l=>l==="High"?3:l==="Medium"?2:1;
   const qs=[{l:"Manage Closely",d:"High Power · High Interest",bg:"from-amber-500/8 to-transparent",br:"border-amber-500/20"},{l:"Keep Satisfied",d:"High Power · Low Interest",bg:"from-blue-500/8 to-transparent",br:"border-blue-500/20"},{l:"Keep Informed",d:"Low Power · High Interest",bg:"from-emerald-500/8 to-transparent",br:"border-emerald-500/20"},{l:"Monitor",d:"Low Power · Low Interest",bg:"from-slate-500/8 to-transparent",br:"border-slate-500/20"}];
-  const getQ=s=>{const inf=toN(s.influence),int=toN(s.interest);if(inf>=2&&int>=2)return 0;if(inf>=2&&int<2)return 1;if(inf<2&&int>=2)return 2;return 3};
+  const getQ=quadrantIndex;
   const g=[[],[],[],[]]; stakeholders.forEach(s=>g[getQ(s)].push(s));
   const order=[1,0,3,2];
   return (
@@ -412,7 +407,7 @@ const MatrixView = ({ stakeholders }) => {
 const Comms = ({ project, dispatch }) => {
   const {stakeholders,commsPlans=[]}=project; const [busy,setBusy]=useState(false); const [ep,setEp]=useState(null); const [msg,setMsg]=useState("");
   const gp=sid=>commsPlans.find(p=>p.stakeholderId===sid);
-  const gen=async s=>{setBusy(true);setMsg("");let plan;try{const configuredProxy=import.meta.env.VITE_ANTHROPIC_PROXY_URL;const apiKey=import.meta.env.VITE_ANTHROPIC_API_KEY;const endpoint=configuredProxy||(!apiKey?"/api/anthropic/messages":"https://api.anthropic.com/v1/messages");const usingProxy=endpoint.startsWith("/")||endpoint.includes("/api/anthropic/messages");const headers={"Content-Type":"application/json",...(usingProxy?{}:{"x-api-key":apiKey,"anthropic-version":"2023-06-01"})};if(!usingProxy&&!apiKey)throw new Error("Missing VITE_ANTHROPIC_API_KEY");const r=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,messages:[{role:"user",content:`Generate a stakeholder communication plan. Return ONLY valid JSON: {"keyMessages":["..."],"communicationGoal":"...","successMetrics":["..."],"escalationTriggers":["..."],"toneGuidance":"..."}\n\nStakeholder: ${s.name}, Role: ${s.role}, Org: ${s.organization}, Influence: ${s.influence}, Interest: ${s.interest}, Attitude: ${s.attitude}, Channel: ${s.channel}, Freq: ${s.frequency}\nProject: ${project.name} — ${project.description}\nIndustry: ${project.industry}\nObjectives: ${project.objectives}`}]})});if(!r.ok)throw new Error(`Anthropic request failed: ${r.status}`);const d=await r.json();const t=d.content?.map(i=>i.text||"").join("")||"";plan=JSON.parse(t.replace(/```json|```/g,"").trim())}catch{plan={keyMessages:["Project progress and milestone updates","Impact on their area of responsibility","Opportunities for input and feedback"],communicationGoal:`Keep ${s.name} informed via ${s.frequency.toLowerCase()} ${s.channel.toLowerCase()} communications.`,successMetrics:["Response rate to updates","Engagement in feedback","Alignment with goals"],escalationTriggers:["Missed two consecutive communications","Expressed concerns"],toneGuidance:s.attitude==="Resistant"?"Empathetic, solution-focused.":"Collaborative, transparent."};setMsg("AI request unavailable. Generated a high-quality fallback plan instead. Configure Vercel/server proxy or API key for live AI output.")}finally{dispatch({type:"SET_COMMS",payload:[...commsPlans.filter(p=>p.stakeholderId!==s.id),{stakeholderId:s.id,...plan,generatedAt:new Date().toISOString()}]});setBusy(false)}};
+  const gen=async s=>{setBusy(true);setMsg("");let plan;try{const configuredProxy=import.meta.env.VITE_ANTHROPIC_PROXY_URL;const apiKey=import.meta.env.VITE_ANTHROPIC_API_KEY;const endpoint=configuredProxy||(!apiKey?"/api/anthropic/messages":"https://api.anthropic.com/v1/messages");const usingProxy=endpoint.startsWith("/")||endpoint.includes("/api/anthropic/messages");const headers={"Content-Type":"application/json",...(usingProxy?{}:{"x-api-key":apiKey,"anthropic-version":"2023-06-01"})};if(!usingProxy&&!apiKey)throw new Error("Missing VITE_ANTHROPIC_API_KEY");const r=await fetch(endpoint,{method:"POST",headers,body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,messages:[{role:"user",content:`Generate a stakeholder communication plan. Return ONLY valid JSON: {"keyMessages":["..."],"communicationGoal":"...","successMetrics":["..."],"escalationTriggers":["..."],"toneGuidance":"..."}\n\nStakeholder: ${s.name}, Role: ${s.role}, Org: ${s.organization}, Influence: ${s.influence}, Interest: ${s.interest}, Attitude: ${s.attitude}, Channel: ${s.channel}, Freq: ${s.frequency}\nProject: ${project.name} — ${project.description}\nIndustry: ${project.industry}\nObjectives: ${project.objectives}`}]})});if(!r.ok)throw new Error(`Anthropic request failed: ${r.status}`);const d=await r.json();const t=d.content?.map(i=>i.text||"").join("")||"";plan=JSON.parse(t.replace(/```json|```/g,"").trim())}catch{plan=fallbackPlan(s);setMsg("AI request unavailable. Generated a high-quality fallback plan instead. Configure Vercel/server proxy or API key for live AI output.")}finally{dispatch({type:"SET_COMMS",payload:[...commsPlans.filter(p=>p.stakeholderId!==s.id),{stakeholderId:s.id,...plan,generatedAt:new Date().toISOString()}]});setBusy(false)}};
   const genAll=async()=>{for(const s of stakeholders){if(!gp(s.id))await gen(s)}};
   return (
     <div>
@@ -502,7 +497,7 @@ const Export = ({project}) => {
       <h2 className="text-xl font-bold text-white mb-1">Export</h2><p className="text-sm text-slate-500 mb-6">Download your plan data.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
         <Card className="p-5 cursor-pointer hover:border-amber-500/30" onClick={()=>dl(JSON.stringify(project,null,2),`${project.name.replace(/\s+/g,"_")}_plan.json`,"application/json")}><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center"><Ic.Down size={16} className="text-amber-400"/></div><div><h3 className="text-sm font-semibold text-white">Full Plan (JSON)</h3><p className="text-[11px] text-slate-500">All data inc. plans & risks</p></div></div></Card>
-        <Card className="p-5 cursor-pointer hover:border-blue-500/30" onClick={()=>{const h=["Name","Role","Organisation","Influence","Interest","Attitude","Channel","Frequency","Format"];const rs=project.stakeholders.map(s=>[s.name,s.role,s.organization,s.influence,s.interest,s.attitude,s.channel,s.frequency,s.format].map(v=>`"${(v||"").replace(/"/g,'""')}"`));dl([h.join(","),...rs.map(r=>r.join(","))].join("\n"),`${project.name.replace(/\s+/g,"_")}_stakeholders.csv`,"text/csv")}}><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center"><Ic.Down size={16} className="text-blue-400"/></div><div><h3 className="text-sm font-semibold text-white">Stakeholders (CSV)</h3><p className="text-[11px] text-slate-500">Spreadsheet format</p></div></div></Card>
+        <Card className="p-5 cursor-pointer hover:border-blue-500/30" onClick={()=>dl(stakeholdersCsv(project),`${project.name.replace(/\s+/g,"_")}_stakeholders.csv`,"text/csv")}><div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center"><Ic.Down size={16} className="text-blue-400"/></div><div><h3 className="text-sm font-semibold text-white">Stakeholders (CSV)</h3><p className="text-[11px] text-slate-500">Spreadsheet format</p></div></div></Card>
       </div>
       <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-xl">
         {[{l:"Stakeholders",v:project.stakeholders.length,c:"text-amber-400"},{l:"Plans",v:(project.commsPlans||[]).length,c:"text-blue-400"},{l:"Risks",v:(project.risks||[]).length,c:"text-red-400"},{l:"Scheduled",v:(project.timeline||[]).length,c:"text-emerald-400"}].map(s=><Card key={s.l} className="p-3 text-center"><p className={cn("text-xl font-bold",s.c)}>{s.v}</p><p className="text-[10px] text-slate-500 mt-0.5">{s.l}</p></Card>)}
